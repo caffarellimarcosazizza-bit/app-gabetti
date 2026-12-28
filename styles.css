@@ -267,6 +267,21 @@ p {
   color: var(--wine-700);
 }
 
+.cloud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  box-shadow: 0 0 0 3px var(--white-20);
+}
+
+.btn:disabled,
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* ==========================================================================
    URGENT ALERT BANNER (INVERTED WHITE ON WINE)
    ========================================================================== */
