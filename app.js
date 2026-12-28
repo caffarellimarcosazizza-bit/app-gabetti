@@ -1,12 +1,14 @@
 /* ==========================================================================
-   GABETTI MATCH — SMART REAL ESTATE REMINDER & MEDIATION ENGINE
+   GABETTI MATCH — CLOUD REAL ESTATE REMINDER & MEDIATION ENGINE (SUPABASE)
    ========================================================================== */
 
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'gabetti_match_state_v1';
-  const SESSION_UNLOCK_KEY = 'gabetti_admin_unlocked';
+  const SUPABASE_URL = 'https://vawggvloveubommazxcf.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_bF-5PZMSkQKzsZIuq334kw_YinA6wfu';
+  const SESSION_PIN_KEY = 'gabetti_admin_session_pin';
+  const POLL_INTERVAL_MS = 12000;
 
   const CONDITION_LABELS = {
     ristrutturata: 'Ristrutturata',
@@ -32,160 +34,163 @@
   };
 
   // ========================================================================
-  // DEFAULT DEMO DATA (Include l'esempio €200.000, 3 stanze, 2 piani!)
+  // STATE
   // ========================================================================
-  function createDemoData() {
-    const now = Date.now();
-    return {
-      settings: {
-        agencyName: 'GABETTI',
-        agentName: 'Consulente Gabetti',
-        pin: '1703',
-        pinMigrated1703: true,
-        tolerancePct: 10,
-        soundEnabled: true,
-      },
-      properties: [
-        {
-          id: 'prop-demo-1',
-          ownerName: 'Signora Maria Rossi',
-          phone: '338 412 8890',
-          zone: 'Centro Storico',
-          targetPrice: 200000,
-          minPrice: 192000,
-          rooms: 3,
-          floors: 2,
-          sqm: 115,
-          condition: 'ristrutturata',
-          features: ['Terrazzo / Balcone', 'Cantina'],
-          status: 'disponibile_offerta',
-          notes: 'Non vuole cartello fuori. Venderebbe subito se arriva una proposta intorno ai 200.000 €.',
-          createdAt: now - 86400000 * 3,
-        },
-        {
-          id: 'prop-demo-2',
-          ownerName: 'Dott. Alessandro Conti',
-          phone: '347 905 1122',
-          zone: 'Zona Mare',
-          targetPrice: 265000,
-          minPrice: 250000,
-          rooms: 4,
-          floors: 1,
-          sqm: 130,
-          condition: 'ristrutturata',
-          features: ['Terrazzo / Balcone', 'Box / Posto Auto', 'Ascensore'],
-          status: 'promemoria',
-          notes: 'Contatto raccolto in zona: valutare incarico solo con cliente pronto con mutuo.',
-          createdAt: now - 86400000 * 5,
-        },
-        {
-          id: 'prop-demo-3',
-          ownerName: 'Signora Elena Ferri',
-          phone: '339 774 2210',
-          zone: 'Collina Verde',
-          targetPrice: 175000,
-          minPrice: 165000,
-          rooms: 3,
-          floors: 2,
-          sqm: 105,
-          condition: 'da_ristrutturare',
-          features: ['Giardino', 'Indipendente', 'Box / Posto Auto'],
-          status: 'disponibile_offerta',
-          notes: 'Casa indipendente su 2 livelli con giardino privato. Libera subito.',
-          createdAt: now - 86400000 * 2,
-        },
-      ],
-      requests: [
-        {
-          id: 'req-demo-1',
-          clientName: 'Marco & Giulia De Luca',
-          phone: '333 618 4401',
-          zone: 'Centro Storico',
-          budget: 200000,
-          rooms: 3,
-          floors: '2',
-          minSqm: 100,
-          condition: 'ristrutturata',
-          features: ['Terrazzo / Balcone'],
-          notes: 'Mutuo già pre-deliberato, pronti a fare offerta immediata se la casa è disponibile.',
-          source: 'client',
-          createdAt: now - 3600000 * 4,
-        },
-        {
-          id: 'req-demo-2',
-          clientName: 'Roberto Marchetti',
-          phone: '349 201 9987',
-          zone: 'Collina Verde',
-          budget: 170000,
-          rooms: 3,
-          floors: '2',
-          minSqm: 95,
-          condition: 'da_ristrutturare',
-          features: ['Giardino', 'Indipendente'],
-          notes: 'Cerca soluzione indipendente da personalizzare.',
-          source: 'admin',
-          createdAt: now - 3600000 * 12,
-        },
-      ],
-      deals: {},
-    };
-  }
+  let state = {
+    settings: {
+      agencyName: 'GABETTI',
+      agentName: 'Consulente Gabetti',
+      tolerancePct: 10,
+      soundEnabled: true,
+    },
+    properties: [],
+    requests: [],
+    deals: {},
+  };
 
-  // ========================================================================
-  // STATE MANAGEMENT
-  // ========================================================================
-  let state = loadState();
+  let publicZones = [];
   let currentMode = 'admin'; // 'admin' | 'client'
   let currentTab = 'matcher'; // 'matcher' | 'alerts' | 'properties' | 'requests' | 'settings'
   let currentAlertFilter = 'all';
   let pinBuffer = '';
-  let adminUnlocked = sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1';
+  let adminPin = sessionStorage.getItem(SESSION_PIN_KEY) || '';
+  let adminUnlocked = false;
+  let pollTimer = null;
+  let lastUnreadCount = 0;
+  let isSyncing = false;
+  const noteDebounceTimers = {};
 
-  function loadState() {
+  // ========================================================================
+  // SUPABASE RPC CLIENT (Zero external dependencies, RLS-safe)
+  // ========================================================================
+  async function rpc(fnName, params = {}) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
+    });
+
+    const text = await res.text();
+    let data = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const demo = createDemoData();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(demo));
-        return demo;
-      }
-      const parsed = JSON.parse(raw);
-      const settings = {
-        agencyName: 'GABETTI',
-        agentName: 'Consulente Gabetti',
-        pin: '1703',
-        tolerancePct: 10,
-        soundEnabled: true,
-        ...(parsed.settings || {}),
-      };
-      if (!settings.pinMigrated1703) {
-        if (settings.pin === '1950') settings.pin = '1703';
-        settings.pinMigrated1703 = true;
-      }
-      const nextState = {
-        settings,
-        properties: Array.isArray(parsed.properties) ? parsed.properties : [],
-        requests: Array.isArray(parsed.requests) ? parsed.requests : [],
-        deals: parsed.deals && typeof parsed.deals === 'object' ? parsed.deals : {},
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-      return nextState;
+      data = text ? JSON.parse(text) : null;
     } catch {
-      return createDemoData();
+      data = null;
+    }
+
+    if (!res.ok) {
+      const msg = (data && (data.message || data.error_description || data.error)) || `Errore server (${res.status})`;
+      const err = new Error(msg);
+      err.code = data && data.code;
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  async function loadPublicInfo() {
+    try {
+      const info = await rpc('get_public_agency_info');
+      if (info && info.agency_name) {
+        state.settings.agencyName = info.agency_name;
+      }
+      if (info && Array.isArray(info.zones)) {
+        publicZones = info.zones;
+      }
+      renderBrandHeader();
+      renderZonesDatalist();
+    } catch (err) {
+      console.warn('Public info fetch failed:', err);
     }
   }
 
-  function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  async function refreshAdminState({ silent = false, notifyNew = false } = {}) {
+    if (!adminPin || isSyncing) return false;
+    isSyncing = true;
+    setSyncLabel('Sincronizzo...');
+
+    try {
+      const data = await rpc('admin_get_state', { p_pin: adminPin });
+      const prevUnread = lastUnreadCount;
+
+      state = {
+        settings: {
+          agencyName: 'GABETTI',
+          agentName: 'Consulente Gabetti',
+          tolerancePct: 10,
+          soundEnabled: true,
+          ...(data.settings || {}),
+        },
+        properties: Array.isArray(data.properties) ? data.properties : [],
+        requests: Array.isArray(data.requests) ? data.requests : [],
+        deals: data.deals && typeof data.deals === 'object' ? data.deals : {},
+      };
+
+      adminUnlocked = true;
+      sessionStorage.setItem(SESSION_PIN_KEY, adminPin);
+
+      const newUnread = getActiveDeals().filter((x) => x.deal.unread && x.deal.status !== 'archiviato').length;
+      if (notifyNew && newUnread > prevUnread) {
+        playAlertChime();
+        showToast(
+          `🔔 Nuova occasione di incarico arrivata!`,
+          'Un cliente ha appena inviato una richiesta compatibile con un tuo proprietario.'
+        );
+      }
+      lastUnreadCount = newUnread;
+
+      renderAll();
+      setSyncLabel('Cloud Attivo');
+      return true;
+    } catch (err) {
+      if (String(err.message || '').includes('INVALID_PIN')) {
+        adminUnlocked = false;
+        adminPin = '';
+        sessionStorage.removeItem(SESSION_PIN_KEY);
+        stopPolling();
+        if (!silent) {
+          document.getElementById('pin-error').classList.remove('hidden');
+        }
+        renderAll();
+        return false;
+      }
+      setSyncLabel('Offline / Riprova');
+      if (!silent) {
+        showToast('Errore connessione Supabase', 'Controlla la rete e riprova.');
+      }
+      return false;
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  function setSyncLabel(text) {
+    const el = document.getElementById('sync-cloud-label');
+    if (el) el.textContent = text;
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(() => {
+      if (adminUnlocked && adminPin && !document.hidden) {
+        refreshAdminState({ silent: true, notifyNew: true });
+      }
+    }, POLL_INTERVAL_MS);
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
   }
 
   // ========================================================================
   // UTILITIES
   // ========================================================================
-  function uid(prefix) {
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  }
-
   function normalizeText(str) {
     return String(str || '')
       .toLowerCase()
@@ -258,7 +263,7 @@
         osc.stop(now + idx * 0.12 + 0.3);
       });
     } catch {
-      // Audio playback blocked by browser autoplay policy — safely ignore
+      // Ignore browser autoplay block
     }
   }
 
@@ -273,17 +278,16 @@
       el.style.transform = 'translateY(8px)';
       el.style.transition = 'all 200ms ease';
       setTimeout(() => el.remove(), 220);
-    }, 4200);
+    }, 4400);
   }
 
   // ========================================================================
-  // CORE MATCHING ENGINE
-  // Evaluates how well a property satisfies a client request / search query
+  // CLIENT-SIDE MATCH EVALUATION (Mirrors Postgres matching engine)
   // ========================================================================
   function zonesMatch(propZone, reqZone) {
     const p = normalizeText(propZone);
     const r = normalizeText(reqZone);
-    if (!r) return true; // No zone filter specified
+    if (!r) return true;
     if (!p) return false;
     if (p === r || p.includes(r) || r.includes(p)) return true;
     const rTokens = r.split(' ').filter((w) => w.length >= 3);
@@ -304,7 +308,7 @@
     let score = 0;
     let maxScore = 0;
 
-    // 1. ZONA (Weight: 25)
+    // 1. ZONA (25)
     const hasZone = Boolean(normalizeText(query.zone));
     let zoneOk = true;
     if (hasZone) {
@@ -318,12 +322,12 @@
       }
     }
 
-    // 2. PREZZO / OFFERTA VS CIFRA PROPRIETARIO (Weight: 35)
+    // 2. PREZZO / OFFERTA (35)
     const budget = Number(query.budget);
     const targetPrice = Number(property.targetPrice);
     const minPrice = Number(property.minPrice) > 0 ? Number(property.minPrice) : targetPrice;
     const negotiableFloor = minPrice * (1 - tolerancePct / 100);
-    let priceTier = 'perfect'; // 'perfect' | 'acceptable' | 'negotiable' | 'low'
+    let priceTier = 'perfect';
     let priceVerdict = 'Verifica cifra';
     let priceDelta = 0;
 
@@ -355,7 +359,7 @@
       }
     }
 
-    // 3. STANZE (Weight: 18)
+    // 3. STANZE (18)
     const reqRooms = Number(query.rooms);
     const propRooms = Number(property.rooms);
     let roomsOk = true;
@@ -377,7 +381,7 @@
       }
     }
 
-    // 4. PIANI (Weight: 12)
+    // 4. PIANI (12)
     const reqFloors = query.floors && query.floors !== 'indifferente' ? Number(query.floors) : 0;
     const propFloors = Number(property.floors);
     if (reqFloors > 0) {
@@ -393,7 +397,7 @@
       }
     }
 
-    // 5. STATO / RISTRUTTURAZIONE (Weight: 10)
+    // 5. CONDIZIONI (10)
     const reqCond = query.condition && query.condition !== 'indifferente' ? query.condition : '';
     if (reqCond) {
       maxScore += 10;
@@ -414,7 +418,7 @@
       }
     }
 
-    // 6. EXTRA BONUS (mq + features)
+    // 6. EXTRA (mq + features)
     if (Number(query.minSqm) > 0 && Number(property.sqm) > 0) {
       if (Number(property.sqm) >= Number(query.minSqm)) {
         criteria.push({ label: `${property.sqm} mq ✓`, ok: true });
@@ -433,13 +437,12 @@
 
     const pct = maxScore > 0 ? Math.round((score / maxScore) * 100) : 100;
 
-    // Determine match tier
     let tier = 'none';
     if (zoneOk && priceTier !== 'low') {
       if (pct >= 84 && (priceTier === 'perfect' || priceTier === 'acceptable') && roomsOk) {
-        tier = 'perfect'; // Pronta per prendere l'incarico!
+        tier = 'perfect';
       } else if (pct >= 65) {
-        tier = 'negotiable'; // Vicina / Trattabile
+        tier = 'negotiable';
       }
     }
 
@@ -454,51 +457,6 @@
     };
   }
 
-  // Synchronize all (property, request) matches into persistent `state.deals`
-  function syncDeals({ triggerSound = false } = {}) {
-    const activeKeys = new Set();
-    let newlyCreated = 0;
-
-    for (const req of state.requests) {
-      for (const prop of state.properties) {
-        const evalRes = evaluateMatch(prop, req);
-        const key = `${prop.id}__${req.id}`;
-
-        if (evalRes.matched) {
-          activeKeys.add(key);
-          if (!state.deals[key]) {
-            state.deals[key] = {
-              key,
-              propertyId: prop.id,
-              requestId: req.id,
-              status: 'nuovo',
-              unread: true,
-              notes: '',
-              createdAt: Date.now(),
-            };
-            newlyCreated += 1;
-          }
-        }
-      }
-    }
-
-    // Remove deals whose property or request no longer exists
-    for (const key of Object.keys(state.deals)) {
-      const d = state.deals[key];
-      const propExists = state.properties.some((p) => p.id === d.propertyId);
-      const reqExists = state.requests.some((r) => r.id === d.requestId);
-      if (!propExists || !reqExists) {
-        delete state.deals[key];
-      }
-    }
-
-    saveState();
-    if (newlyCreated > 0 && triggerSound) {
-      playAlertChime();
-    }
-    return newlyCreated;
-  }
-
   function getActiveDeals() {
     const list = [];
     for (const key of Object.keys(state.deals)) {
@@ -507,7 +465,6 @@
       const req = state.requests.find((r) => r.id === deal.requestId);
       if (!prop || !req) continue;
       const evaluation = evaluateMatch(prop, req);
-      // Keep deals that are still matched OR already in active mandate/sold workflow
       if (evaluation.matched || ['contattato', 'incarico', 'venduta'].includes(deal.status)) {
         list.push({ deal, prop, req, evaluation });
       }
@@ -554,7 +511,7 @@
   }
 
   function renderZonesDatalist() {
-    const zones = new Set();
+    const zones = new Set(publicZones);
     state.properties.forEach((p) => p.zone && zones.add(p.zone.trim()));
     state.requests.forEach((r) => r.zone && zones.add(r.zone.trim()));
     const dl = document.getElementById('zones-datalist');
@@ -565,7 +522,7 @@
   }
 
   function renderAlertBadges() {
-    const deals = getActiveDeals();
+    const deals = adminUnlocked ? getActiveDeals() : [];
     const unread = deals.filter((x) => x.deal.unread && x.deal.status !== 'archiviato');
     const count = unread.length;
 
@@ -604,6 +561,7 @@
     const btnAdmin = document.getElementById('btn-mode-admin');
     const btnClient = document.getElementById('btn-mode-client');
     const btnLock = document.getElementById('btn-lock-admin');
+    const btnSync = document.getElementById('btn-sync-cloud');
 
     btnAdmin.classList.toggle('active', currentMode === 'admin');
     btnClient.classList.toggle('active', currentMode === 'client');
@@ -615,14 +573,16 @@
     if (currentMode === 'client') {
       vClient.classList.remove('hidden');
       btnLock.classList.add('hidden');
+      btnSync.classList.add('hidden');
     } else if (!adminUnlocked) {
       vLock.classList.remove('hidden');
       btnLock.classList.add('hidden');
-      const hint = document.getElementById('pin-default-hint');
-      hint.classList.add('hidden');
+      btnSync.classList.add('hidden');
+      document.getElementById('pin-default-hint').classList.add('hidden');
     } else {
       vAdmin.classList.remove('hidden');
       btnLock.classList.remove('hidden');
+      btnSync.classList.remove('hidden');
       document.querySelectorAll('.tab-btn').forEach((b) => {
         const active = b.dataset.tab === currentTab;
         b.classList.toggle('active', active);
@@ -800,7 +760,7 @@
       .join('');
   }
 
-  // ---- TAB 2: AVVISI & MATCH (OCCASIONI INCARICO) ----
+  // ---- TAB 2: AVVISI & MATCH ----
   function renderAlerts() {
     const container = document.getElementById('alerts-list');
     let deals = getActiveDeals();
@@ -815,7 +775,7 @@
       container.innerHTML = `
         <div class="empty-state">
           <h3>Nessun avviso in questa categoria</h3>
-          <p>Appena arriva una richiesta cliente (o inserisci un nuovo proprietario) con caratteristiche e cifra compatibili, l'avviso per prendere l'incarico apparirà automaticamente qui.</p>
+          <p>Appena arriva una richiesta cliente (anche dal suo telefono tramite il link pubblico) con caratteristiche e cifra compatibili, l'avviso per prendere l'incarico apparirà automaticamente qui.</p>
           <button type="button" class="btn btn-white" data-action="switch-client-form">Prova a inviare una Richiesta Cliente</button>
         </div>
       `;
@@ -856,7 +816,6 @@
             </div>
 
             <div class="deal-bridge">
-              <!-- PROPRIETARIO -->
               <div class="deal-side">
                 <span class="eyebrow">PROPRIETARIO — PRENDI INCARICO</span>
                 <div class="owner-name">${escapeHtml(prop.ownerName)}</div>
@@ -879,14 +838,12 @@
                 </div>
               </div>
 
-              <!-- PONTE MEDIAZIONE -->
               <div class="deal-center">
                 <div class="bridge-circle" aria-hidden="true">⇄</div>
                 <div class="bridge-verdict">${escapeHtml(evaluation.priceVerdict)}</div>
                 <span class="tag">${PROPERTY_STATUS_LABELS[prop.status] || prop.status}</span>
               </div>
 
-              <!-- CLIENTE -->
               <div class="deal-side deal-side-inverted">
                 <span class="eyebrow">CLIENTE ACQUIRENTE</span>
                 <div class="owner-name">${escapeHtml(req.clientName)}</div>
@@ -1029,7 +986,7 @@
       container.innerHTML = `
         <div class="empty-state">
           <h3>Nessuna richiesta cliente trovata</h3>
-          <p>Inserisci una nuova richiesta o condividi il link dell'Area Clienti per raccogliere richieste direttamente dagli acquirenti.</p>
+          <p>Inserisci una nuova richiesta o condividi il link dell'Area Clienti per raccogliere richieste direttamente dagli smartphone degli acquirenti.</p>
           <button type="button" class="btn btn-white" data-action="open-new-request">+ Nuova Richiesta Cliente</button>
         </div>
       `;
@@ -1096,7 +1053,7 @@
     document.getElementById('s-agency').value = state.settings.agencyName || 'GABETTI';
     document.getElementById('s-agent').value = state.settings.agentName || '';
     document.getElementById('s-tolerance').value = state.settings.tolerancePct ?? 10;
-    document.getElementById('s-pin').value = state.settings.pin || '1703';
+    document.getElementById('s-pin').value = '';
     document.getElementById('s-sound').checked = Boolean(state.settings.soundEnabled);
   }
 
@@ -1185,14 +1142,14 @@
   }
 
   // ========================================================================
-  // PIN LOCK LOGIC
+  // PIN LOCK LOGIC (Server-side bcrypt verification via Supabase)
   // ========================================================================
   function updatePinDots() {
     const dots = document.querySelectorAll('#pin-dots span');
     dots.forEach((d, idx) => d.classList.toggle('filled', idx < pinBuffer.length));
   }
 
-  function handlePinKey(key) {
+  async function handlePinKey(key) {
     const errEl = document.getElementById('pin-error');
     errEl.classList.add('hidden');
 
@@ -1212,17 +1169,17 @@
     updatePinDots();
 
     if (pinBuffer.length === 4) {
-      if (pinBuffer === String(state.settings.pin || '1703')) {
-        adminUnlocked = true;
-        sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
-        pinBuffer = '';
-        updatePinDots();
-        renderAll();
-        showToast('Accesso Admin sbloccato', 'Benvenuto nel gestionale Gabetti Match.');
+      const attempt = pinBuffer;
+      adminPin = attempt;
+      const ok = await refreshAdminState({ silent: false, notifyNew: false });
+      pinBuffer = '';
+      updatePinDots();
+
+      if (ok) {
+        startPolling();
+        showToast('Accesso Admin sbloccato', 'Sincronizzato in tempo reale con Supabase Cloud.');
       } else {
-        errEl.classList.remove('hidden');
-        pinBuffer = '';
-        setTimeout(updatePinDots, 180);
+        adminPin = '';
       }
     }
   }
@@ -1232,6 +1189,9 @@
   // ========================================================================
   function switchMode(mode) {
     currentMode = mode;
+    if (mode === 'admin' && adminUnlocked) {
+      refreshAdminState({ silent: true, notifyNew: true });
+    }
     renderAll();
   }
 
@@ -1252,10 +1212,29 @@
       if (currentMode === 'admin' && adminUnlocked) switchTab('matcher');
     });
 
+    // Manual Cloud Sync button
+    document.getElementById('btn-sync-cloud').addEventListener('click', async () => {
+      const ok = await refreshAdminState({ silent: false, notifyNew: true });
+      if (ok) showToast('Dati aggiornati dal cloud');
+    });
+
+    // Refresh when returning to browser tab
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && adminUnlocked && adminPin) {
+        refreshAdminState({ silent: true, notifyNew: true });
+      }
+    });
+
     // Lock admin
     document.getElementById('btn-lock-admin').addEventListener('click', () => {
       adminUnlocked = false;
-      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+      adminPin = '';
+      sessionStorage.removeItem(SESSION_PIN_KEY);
+      stopPolling();
+      state.properties = [];
+      state.requests = [];
+      state.deals = {};
+      lastUnreadCount = 0;
       pinBuffer = '';
       updatePinDots();
       renderAll();
@@ -1269,7 +1248,7 @@
       const link = url.toString();
       try {
         await navigator.clipboard.writeText(link);
-        showToast('Link Area Clienti copiato!', 'Puoi inviarlo su WhatsApp ai tuoi acquirenti.');
+        showToast('Link Area Clienti copiato!', 'Invia questo link su WhatsApp: le richieste arriveranno qui in tempo reale.');
       } catch {
         prompt('Copia questo link da inviare ai clienti:', link);
       }
@@ -1301,8 +1280,8 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Delegated clicks inside main view
-    document.addEventListener('click', (e) => {
+    // Delegated clicks
+    document.addEventListener('click', async (e) => {
       const gotoTab = e.target.closest('[data-goto-tab]');
       if (gotoTab) {
         switchTab(gotoTab.dataset.gotoTab);
@@ -1324,11 +1303,14 @@
       const delProp = e.target.closest('[data-delete-property]');
       if (delProp) {
         const id = delProp.dataset.deleteProperty;
-        if (confirm('Vuoi eliminare questo promemoria proprietario?')) {
-          state.properties = state.properties.filter((p) => p.id !== id);
-          syncDeals();
-          renderAll();
-          showToast('Promemoria eliminato');
+        if (confirm('Vuoi eliminare questo promemoria proprietario dal database?')) {
+          try {
+            await rpc('admin_delete_property', { p_pin: adminPin, p_id: id });
+            await refreshAdminState({ silent: true });
+            showToast('Promemoria eliminato');
+          } catch {
+            showToast('Errore durante eliminazione');
+          }
         }
         return;
       }
@@ -1342,11 +1324,14 @@
       const delReq = e.target.closest('[data-delete-request]');
       if (delReq) {
         const id = delReq.dataset.deleteRequest;
-        if (confirm('Vuoi eliminare questa richiesta cliente?')) {
-          state.requests = state.requests.filter((r) => r.id !== id);
-          syncDeals();
-          renderAll();
-          showToast('Richiesta eliminata');
+        if (confirm('Vuoi eliminare questa richiesta cliente dal database?')) {
+          try {
+            await rpc('admin_delete_request', { p_pin: adminPin, p_id: id });
+            await refreshAdminState({ silent: true });
+            showToast('Richiesta eliminata');
+          } catch {
+            showToast('Errore durante eliminazione');
+          }
         }
         return;
       }
@@ -1354,10 +1339,11 @@
       const markRead = e.target.closest('[data-mark-read]');
       if (markRead) {
         const key = markRead.dataset.markRead;
-        if (state.deals[key]) {
-          state.deals[key].unread = false;
-          saveState();
-          renderAll();
+        try {
+          await rpc('admin_update_deal', { p_pin: adminPin, p_deal_key: key, p_unread: false });
+          await refreshAdminState({ silent: true });
+        } catch {
+          showToast('Errore aggiornamento avviso');
         }
         return;
       }
@@ -1414,32 +1400,33 @@
       renderAlerts();
     });
 
-    document.getElementById('btn-mark-all-read').addEventListener('click', () => {
-      Object.values(state.deals).forEach((d) => {
-        d.unread = false;
-      });
-      saveState();
-      renderAll();
-      showToast('Tutti gli avvisi segnati come letti');
+    document.getElementById('btn-mark-all-read').addEventListener('click', async () => {
+      try {
+        await rpc('admin_mark_all_deals_read', { p_pin: adminPin });
+        await refreshAdminState({ silent: true });
+        showToast('Tutti gli avvisi segnati come letti');
+      } catch {
+        showToast('Errore aggiornamento avvisi');
+      }
     });
 
     // Deal status change & deal notes
-    document.getElementById('alerts-list').addEventListener('change', (e) => {
+    document.getElementById('alerts-list').addEventListener('change', async (e) => {
       const sel = e.target.closest('[data-deal-status]');
       if (!sel) return;
       const key = sel.dataset.dealStatus;
       const newStatus = sel.value;
-      if (state.deals[key]) {
-        state.deals[key].status = newStatus;
-        state.deals[key].unread = false;
-        // Sync property status automatically when mandate taken or sold!
-        const prop = state.properties.find((p) => p.id === state.deals[key].propertyId);
-        if (prop && (newStatus === 'incarico' || newStatus === 'venduta')) {
-          prop.status = newStatus;
-        }
-        saveState();
-        renderAll();
+      try {
+        await rpc('admin_update_deal', {
+          p_pin: adminPin,
+          p_deal_key: key,
+          p_status: newStatus,
+          p_unread: false,
+        });
+        await refreshAdminState({ silent: true });
         showToast(`Stato aggiornato: ${DEAL_STATUS_LABELS[newStatus]}`);
+      } catch {
+        showToast('Errore aggiornamento stato');
       }
     });
 
@@ -1447,14 +1434,16 @@
       const inp = e.target.closest('[data-deal-note]');
       if (!inp) return;
       const key = inp.dataset.dealNote;
-      if (state.deals[key]) {
-        state.deals[key].notes = inp.value;
-        saveState();
-      }
+      const val = inp.value;
+      if (state.deals[key]) state.deals[key].notes = val;
+      clearTimeout(noteDebounceTimers[key]);
+      noteDebounceTimers[key] = setTimeout(() => {
+        rpc('admin_update_deal', { p_pin: adminPin, p_deal_key: key, p_notes: val }).catch(() => {});
+      }, 550);
     });
 
     // ---- SUBMIT: PROPERTY FORM ----
-    document.getElementById('form-property').addEventListener('submit', (e) => {
+    document.getElementById('form-property').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('p-id').value;
       const ownerName = document.getElementById('p-owner').value.trim();
@@ -1469,45 +1458,51 @@
         return;
       }
 
-      const payload = {
-        id: id || uid('prop'),
-        ownerName,
-        phone,
-        zone,
-        status: document.getElementById('p-status').value,
-        targetPrice,
-        minPrice,
-        rooms: Number(document.getElementById('p-rooms').value),
-        floors: Number(document.getElementById('p-floors').value),
-        sqm: Number(document.getElementById('p-sqm').value) || null,
-        condition: document.getElementById('p-condition').value,
-        features: getFeatureCheckboxes('p-features'),
-        notes: document.getElementById('p-notes').value.trim(),
-        createdAt: id ? (state.properties.find((p) => p.id === id)?.createdAt || Date.now()) : Date.now(),
-      };
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
 
-      if (id) {
-        state.properties = state.properties.map((p) => (p.id === id ? payload : p));
-      } else {
-        state.properties.unshift(payload);
-      }
+      try {
+        const res = await rpc('admin_upsert_property', {
+          p_pin: adminPin,
+          p_payload: {
+            id: id || null,
+            ownerName,
+            phone,
+            zone,
+            status: document.getElementById('p-status').value,
+            targetPrice,
+            minPrice,
+            rooms: Number(document.getElementById('p-rooms').value),
+            floors: Number(document.getElementById('p-floors').value),
+            sqm: Number(document.getElementById('p-sqm').value) || null,
+            condition: document.getElementById('p-condition').value,
+            features: getFeatureCheckboxes('p-features'),
+            notes: document.getElementById('p-notes').value.trim(),
+          },
+        });
 
-      const newMatches = syncDeals({ triggerSound: true });
-      closeModal('modal-property');
-      renderAll();
+        closeModal('modal-property');
+        await refreshAdminState({ silent: true });
 
-      if (newMatches > 0) {
-        showToast(
-          `🔔 ${newMatches} ${newMatches === 1 ? 'cliente compatibile trovato!' : 'clienti compatibili trovati!'}`,
-          'Vai su "Avvisi & Match" per chiamare subito il proprietario e prendere l\'incarico.'
-        );
-      } else {
-        showToast('Promemoria proprietario salvato', `Ricorderò che ${ownerName} venderebbe a ${formatEuro(targetPrice)}.`);
+        const newMatches = Number(res && res.newMatches) || 0;
+        if (newMatches > 0) {
+          playAlertChime();
+          showToast(
+            `🔔 ${newMatches} ${newMatches === 1 ? 'cliente compatibile trovato!' : 'clienti compatibili trovati!'}`,
+            'Vai su "Avvisi & Match" per chiamare subito il proprietario e prendere l\'incarico.'
+          );
+        } else {
+          showToast('Promemoria salvato sul cloud', `Ricorderò che ${ownerName} venderebbe a ${formatEuro(targetPrice)}.`);
+        }
+      } catch {
+        showToast('Errore salvataggio', 'Verifica la connessione e riprova.');
+      } finally {
+        submitBtn.disabled = false;
       }
     });
 
     // ---- SUBMIT: ADMIN REQUEST FORM ----
-    document.getElementById('form-request-admin').addEventListener('submit', (e) => {
+    document.getElementById('form-request-admin').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('r-id').value;
       const clientName = document.getElementById('r-name').value.trim();
@@ -1520,45 +1515,49 @@
         return;
       }
 
-      const existing = id ? state.requests.find((r) => r.id === id) : null;
-      const payload = {
-        id: id || uid('req'),
-        clientName,
-        phone,
-        zone,
-        budget,
-        rooms: Number(document.getElementById('r-rooms').value),
-        floors: document.getElementById('r-floors').value,
-        minSqm: Number(document.getElementById('r-sqm').value) || null,
-        condition: document.getElementById('r-condition').value,
-        features: getFeatureCheckboxes('r-features'),
-        notes: document.getElementById('r-notes').value.trim(),
-        source: existing ? existing.source : 'admin',
-        createdAt: existing ? existing.createdAt : Date.now(),
-      };
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
 
-      if (id) {
-        state.requests = state.requests.map((r) => (r.id === id ? payload : r));
-      } else {
-        state.requests.unshift(payload);
-      }
+      try {
+        const res = await rpc('admin_upsert_request', {
+          p_pin: adminPin,
+          p_payload: {
+            id: id || null,
+            clientName,
+            phone,
+            zone,
+            budget,
+            rooms: Number(document.getElementById('r-rooms').value),
+            floors: document.getElementById('r-floors').value,
+            minSqm: Number(document.getElementById('r-sqm').value) || null,
+            condition: document.getElementById('r-condition').value,
+            features: getFeatureCheckboxes('r-features'),
+            notes: document.getElementById('r-notes').value.trim(),
+          },
+        });
 
-      const newMatches = syncDeals({ triggerSound: true });
-      closeModal('modal-request');
-      renderAll();
+        closeModal('modal-request');
+        await refreshAdminState({ silent: true });
 
-      if (newMatches > 0) {
-        showToast(
-          `🔔 Casa disponibile per ${clientName}!`,
-          'Avviso generato in "Avvisi & Match": chiama il proprietario per l\'incarico.'
-        );
-      } else {
-        showToast('Richiesta salvata in archivio', 'Ti avviserò appena entra una casa compatibile.');
+        const newMatches = Number(res && res.newMatches) || 0;
+        if (newMatches > 0) {
+          playAlertChime();
+          showToast(
+            `🔔 Casa disponibile per ${clientName}!`,
+            'Avviso generato in "Avvisi & Match": chiama il proprietario per l\'incarico.'
+          );
+        } else {
+          showToast('Richiesta salvata sul cloud', 'Ti avviserò appena entra una casa compatibile.');
+        }
+      } catch {
+        showToast('Errore salvataggio richiesta');
+      } finally {
+        submitBtn.disabled = false;
       }
     });
 
-    // ---- SUBMIT: PUBLIC CLIENT REQUEST FORM ----
-    document.getElementById('form-client-request').addEventListener('submit', (e) => {
+    // ---- SUBMIT: PUBLIC CLIENT REQUEST FORM (Direct to Supabase!) ----
+    document.getElementById('form-client-request').addEventListener('submit', async (e) => {
       e.preventDefault();
       const clientName = document.getElementById('c-name').value.trim();
       const phone = document.getElementById('c-phone').value.trim();
@@ -1576,69 +1575,75 @@
         return;
       }
 
-      const newReq = {
-        id: uid('req'),
-        clientName,
-        phone,
-        zone,
-        budget,
-        rooms,
-        floors,
-        minSqm,
-        condition,
-        features,
-        notes,
-        source: 'client',
-        createdAt: Date.now(),
-      };
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Verifica disponibilità in corso...';
 
-      state.requests.unshift(newReq);
-      syncDeals({ triggerSound: true });
-      renderAlertBadges();
+      try {
+        const res = await rpc('submit_client_request', {
+          p_payload: {
+            clientName,
+            phone,
+            zone,
+            budget,
+            rooms,
+            floors,
+            minSqm,
+            condition,
+            features,
+            notes,
+          },
+        });
 
-      // Check discreetly if there is any matching property (NEVER reveal owner details to client!)
-      const matchedProps = state.properties
-        .map((p) => evaluateMatch(p, newReq))
-        .filter((ev) => ev.matched);
-      const hasPerfect = matchedProps.some((m) => m.tier === 'perfect');
+        const availability = (res && res.availability) || 'none';
+        const box = document.getElementById('client-success-box');
+        const tag = document.getElementById('client-success-tag');
+        const title = document.getElementById('client-success-title');
+        const msg = document.getElementById('client-success-message');
+        const summary = document.getElementById('client-success-summary');
 
-      const box = document.getElementById('client-success-box');
-      const tag = document.getElementById('client-success-tag');
-      const title = document.getElementById('client-success-title');
-      const msg = document.getElementById('client-success-message');
-      const summary = document.getElementById('client-success-summary');
+        if (availability === 'perfect') {
+          tag.textContent = 'DISPONIBILITÀ INDIVIDUATA';
+          title.textContent = `Ottima notizia, ${clientName}!`;
+          msg.textContent =
+            'Abbiamo già individuato una possibile soluzione riservata in linea con le tue caratteristiche e il tuo budget. L’agenzia ha appena ricevuto l’avviso prioritario e ti contatterà a breve.';
+        } else if (availability === 'negotiable') {
+          tag.textContent = 'SOLUZIONI VICINE INDIVIDUATE';
+          title.textContent = `Richiesta ricevuta, ${clientName}!`;
+          msg.textContent =
+            'Abbiamo trovato soluzioni molto vicine a ciò che cerchi. Il nostro consulente valuterà subito la migliore proposta e ti ricontatterà al numero indicato.';
+        } else {
+          tag.textContent = 'RICHIESTA REGISTRATA';
+          title.textContent = `Grazie ${clientName}, richiesta salvata!`;
+          msg.textContent =
+            'La tua richiesta è ora attiva nel nostro archivio prioritario: appena si renderà disponibile un immobile con queste caratteristiche verrai contattato per primo.';
+        }
 
-      if (hasPerfect) {
-        tag.textContent = 'DISPONIBILITÀ INDIVIDUATA';
-        title.textContent = `Ottima notizia, ${clientName}!`;
-        msg.textContent =
-          'Abbiamo già individuato una possibile soluzione riservata in linea con le tue caratteristiche e il tuo budget. L’agenzia ha appena ricevuto l’avviso prioritario e ti contatterà a breve.';
-      } else if (matchedProps.length > 0) {
-        tag.textContent = 'SOLUZIONI VICINE INDIVIDUATE';
-        title.textContent = `Richiesta ricevuta, ${clientName}!`;
-        msg.textContent =
-          'Abbiamo trovato soluzioni molto vicine a ciò che cerchi. Il nostro consulente valuterà subito la migliore proposta e ti ricontatterà al numero indicato.';
-      } else {
-        tag.textContent = 'RICHIESTA REGISTRATA';
-        title.textContent = `Grazie ${clientName}, richiesta salvata!`;
-        msg.textContent =
-          'La tua richiesta è ora attiva nel nostro archivio prioritario: appena si renderà disponibile un immobile con queste caratteristiche verrai contattato per primo.';
+        summary.innerHTML = [
+          `Zona: ${zone}`,
+          `Budget: ${formatEuro(budget)}`,
+          `${rooms} ${rooms === 1 ? 'stanza' : 'stanze'}`,
+          floors === 'indifferente' ? 'Piani: indifferente' : `${floors} ${floors === '1' ? 'piano' : 'piani'}`,
+          CONDITION_LABELS[condition] || condition,
+        ]
+          .map((text) => `<span class="success-pill">${escapeHtml(text)}</span>`)
+          .join('');
+
+        document.getElementById('form-client-request').reset();
+        document.getElementById('form-client-request').classList.add('hidden');
+        box.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        if (adminUnlocked && adminPin) {
+          refreshAdminState({ silent: true, notifyNew: true });
+        }
+      } catch {
+        showToast('Errore invio richiesta', 'Controlla la connessione internet e riprova.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
       }
-
-      summary.innerHTML = [
-        `Zona: ${zone}`,
-        `Budget: ${formatEuro(budget)}`,
-        `${rooms} ${rooms === 1 ? 'stanza' : 'stanze'}`,
-        floors === 'indifferente' ? 'Piani: indifferente' : `${floors} ${floors === '1' ? 'piano' : 'piani'}`,
-        CONDITION_LABELS[condition] || condition,
-      ]
-        .map((text) => `<span class="success-pill">${escapeHtml(text)}</span>`)
-        .join('');
-
-      document.getElementById('form-client-request').reset();
-      document.getElementById('form-client-request').classList.add('hidden');
-      box.classList.remove('hidden');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     document.getElementById('btn-new-client-request').addEventListener('click', () => {
@@ -1652,24 +1657,34 @@
     });
 
     // ---- SETTINGS & BACKUP ----
-    document.getElementById('form-settings').addEventListener('submit', (e) => {
+    document.getElementById('form-settings').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const newPin = document.getElementById('s-pin').value.trim();
-      if (!/^\d{4}$/.test(newPin)) {
-        showToast('PIN non valido', 'Il PIN deve essere composto esattamente da 4 cifre numeriche.');
+      const newPinRaw = document.getElementById('s-pin').value.trim();
+      if (newPinRaw && !/^\d{4}$/.test(newPinRaw)) {
+        showToast('PIN non valido', 'Il nuovo PIN deve essere composto esattamente da 4 cifre numeriche.');
         return;
       }
-      state.settings = {
-        agencyName: document.getElementById('s-agency').value.trim() || 'GABETTI',
-        agentName: document.getElementById('s-agent').value.trim() || 'Consulente Gabetti',
-        tolerancePct: Math.max(0, Math.min(30, Number(document.getElementById('s-tolerance').value) || 0)),
-        pin: newPin,
-        pinMigrated1703: true,
-        soundEnabled: document.getElementById('s-sound').checked,
-      };
-      syncDeals();
-      renderAll();
-      showToast('Impostazioni salvate con successo');
+
+      try {
+        await rpc('admin_update_settings', {
+          p_pin: adminPin,
+          p_agency_name: document.getElementById('s-agency').value.trim() || 'GABETTI',
+          p_agent_name: document.getElementById('s-agent').value.trim() || 'Consulente Gabetti',
+          p_tolerance_pct: Math.max(0, Math.min(30, Number(document.getElementById('s-tolerance').value) || 0)),
+          p_sound_enabled: document.getElementById('s-sound').checked,
+          p_new_pin: newPinRaw || null,
+        });
+
+        if (newPinRaw) {
+          adminPin = newPinRaw;
+          sessionStorage.setItem(SESSION_PIN_KEY, adminPin);
+        }
+
+        await refreshAdminState({ silent: true });
+        showToast('Impostazioni salvate su Supabase', newPinRaw ? 'Nuovo PIN aggiornato con sicurezza bcrypt.' : '');
+      } catch {
+        showToast('Errore salvataggio impostazioni');
+      }
     });
 
     document.getElementById('btn-export-json').addEventListener('click', () => {
@@ -1687,21 +1702,27 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const imported = JSON.parse(String(reader.result));
           if (!Array.isArray(imported.properties) || !Array.isArray(imported.requests)) {
             throw new Error('Formato non valido');
           }
-          state = {
-            settings: { ...state.settings, ...(imported.settings || {}) },
-            properties: imported.properties,
-            requests: imported.requests,
-            deals: imported.deals || {},
-          };
-          syncDeals();
-          renderAll();
-          showToast('Backup importato con successo!');
+          showToast('Importazione sul cloud in corso...');
+          for (const p of imported.properties) {
+            await rpc('admin_upsert_property', {
+              p_pin: adminPin,
+              p_payload: { ...p, id: null },
+            });
+          }
+          for (const r of imported.requests) {
+            await rpc('admin_upsert_request', {
+              p_pin: adminPin,
+              p_payload: { ...r, id: null },
+            });
+          }
+          await refreshAdminState({ silent: true });
+          showToast('Backup importato su Supabase!');
         } catch {
           showToast('Errore importazione', 'Il file selezionato non è un backup valido.');
         }
@@ -1710,38 +1731,47 @@
       e.target.value = '';
     });
 
-    document.getElementById('btn-load-demo').addEventListener('click', () => {
-      if (!confirm('Vuoi caricare i dati dimostrativi (incluso esempio €200.000, 3 stanze, 2 piani)? I dati attuali verranno sostituiti.')) {
+    document.getElementById('btn-load-demo').addEventListener('click', async () => {
+      if (!confirm('Vuoi ripristinare i dati dimostrativi sul database Supabase? I dati attuali verranno sostituiti.')) {
         return;
       }
-      state = createDemoData();
-      syncDeals();
-      renderAll();
-      showToast('Dati dimostrativi caricati');
+      try {
+        await rpc('admin_reset_data', { p_pin: adminPin, p_mode: 'demo' });
+        await refreshAdminState({ silent: true });
+        showToast('Dati dimostrativi caricati su Supabase');
+      } catch {
+        showToast('Errore caricamento demo');
+      }
     });
 
-    document.getElementById('btn-clear-all').addEventListener('click', () => {
-      if (!confirm('Vuoi svuotare tutti i proprietari, richieste e avvisi per iniziare da zero?')) return;
-      state.properties = [];
-      state.requests = [];
-      state.deals = {};
-      saveState();
-      renderAll();
-      showToast('Archivio svuotato', 'Pronto per inserire i tuoi immobili reali.');
+    document.getElementById('btn-clear-all').addEventListener('click', async () => {
+      if (!confirm('Vuoi svuotare tutti i proprietari, richieste e avvisi dal database Supabase per iniziare da zero?')) return;
+      try {
+        await rpc('admin_reset_data', { p_pin: adminPin, p_mode: 'clear' });
+        await refreshAdminState({ silent: true });
+        showToast('Archivio svuotato su Supabase', 'Pronto per inserire i tuoi immobili reali.');
+      } catch {
+        showToast('Errore svuotamento archivio');
+      }
     });
   }
 
   // ========================================================================
   // BOOTSTRAP
   // ========================================================================
-  function init() {
+  async function init() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'client') {
       currentMode = 'client';
     }
-    syncDeals({ triggerSound: false });
     bindEvents();
     renderAll();
+    await loadPublicInfo();
+
+    if (adminPin) {
+      const ok = await refreshAdminState({ silent: true, notifyNew: false });
+      if (ok) startPolling();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
