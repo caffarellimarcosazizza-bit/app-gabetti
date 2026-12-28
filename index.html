@@ -43,6 +43,10 @@
       </nav>
 
       <div class="topbar-actions">
+        <button type="button" class="icon-btn hidden" id="btn-sync-cloud" title="Sincronizza ora con il cloud Supabase">
+          <span class="cloud-dot" aria-hidden="true"></span>
+          <span class="hide-sm" id="sync-cloud-label">Cloud Attivo</span>
+        </button>
         <button type="button" class="icon-btn" id="btn-share-client-link" title="Copia link diretto per i clienti">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a3.27 3.27 0 0 0 0-1.39l7.02-4.11A2.99 2.99 0 1 0 14 5a2.9 2.9 0 0 0 .09.7L7.06 9.81a3 3 0 1 0 0 4.38l7.05 4.12a2.99 2.99 0 1 0 3.89-2.23z"/></svg>
           <span class="hide-sm">Link Clienti</span>
@@ -482,8 +486,8 @@
               <small class="field-help">Es. 10% segnala come "Trattabile" anche un'offerta fino al 10% sotto il minimo del proprietario.</small>
             </div>
             <div class="field">
-              <label for="s-pin">PIN Area Admin (4 cifre)</label>
-              <input type="password" id="s-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 cifre" />
+              <label for="s-pin">Nuovo PIN Area Admin (4 cifre — lascia vuoto per non cambiarlo)</label>
+              <input type="password" id="s-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Nuovo PIN (opzionale)" />
             </div>
             <label class="toggle-row">
               <input type="checkbox" id="s-sound" />
@@ -493,8 +497,8 @@
           </form>
 
           <div class="card">
-            <h3>Archivio, Backup &amp; Dati Demo</h3>
-            <p class="muted">I dati sono salvati istantaneamente sul dispositivo. Puoi esportare una copia di sicurezza o caricare esempi dimostrativi.</p>
+            <h3>Cloud Supabase, Backup &amp; Dati Demo</h3>
+            <p class="muted">Tutti i dati sono sincronizzati in tempo reale sul tuo database cloud Supabase: le richieste inviate dai clienti dal loro telefono arrivano subito qui.</p>
 
             <div class="stack-actions">
               <button type="button" class="btn btn-white btn-full" id="btn-export-json">Esporta Backup Completo (.json)</button>
