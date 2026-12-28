@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#7B0B24" />
+  <meta name="description" content="Gabetti Match — Promemoria intelligente e gestionale di matching tra proprietari immobiliari e richieste clienti." />
+  <title>Gabetti Match — Promemoria &amp; Gestionale Immobiliare</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brand-home" role="button" tabindex="0" aria-label="Gabetti Match">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="36" height="36">
+            <path d="M12 24 L32 10 L52 24" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M45 36 C45 28.5 39 22.5 32 22.5 C24.5 22.5 18.5 28.5 18.5 36 C18.5 43.5 24.5 49.5 32 49.5 C38.5 49.5 43.8 45.2 45 39.2 L33.5 39.2" fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name" id="header-agency-name">GABETTI</span>
+          <span class="brand-sub">PROMEMORIA &amp; MATCH IMMOBILIARE</span>
+        </div>
+      </div>
+
+      <nav class="mode-switch" aria-label="Cambio area">
+        <button type="button" class="mode-btn active" id="btn-mode-admin" data-mode="admin">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L4 9v12h16V9l-8-6zm0 2.5L18 10v9H6v-9l6-4.5z"/></svg>
+          <span>Area Admin</span>
+          <span class="badge-count hidden" id="admin-alert-pill" aria-label="Avvisi non letti">0</span>
+        </button>
+        <button type="button" class="mode-btn" id="btn-mode-client" data-mode="client">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v2h16v-2c0-2.83-3.67-5-8-5z"/></svg>
+          <span>Area Clienti</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btn-share-client-link" title="Copia link diretto per i clienti">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a3.27 3.27 0 0 0 0-1.39l7.02-4.11A2.99 2.99 0 1 0 14 5a2.9 2.9 0 0 0 .09.7L7.06 9.81a3 3 0 1 0 0 4.38l7.05 4.12a2.99 2.99 0 1 0 3.89-2.23z"/></svg>
+          <span class="hide-sm">Link Clienti</span>
+        </button>
+        <button type="button" class="icon-btn hidden" id="btn-lock-admin" title="Blocca Area Admin">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 0 1 4 0v2h-4V7z"/></svg>
+          <span class="hide-sm">Blocca</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- URGENT LIVE ALERT BANNER (Admin only, when unread matches exist) -->
+  <div class="urgent-banner hidden" id="urgent-alert-banner" role="alert">
+    <div class="urgent-banner-inner">
+      <div class="urgent-banner-left">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="urgent-banner-title">Nuova occasione di incarico disponibile!</strong>
+          <p id="urgent-banner-text">Una richiesta cliente corrisponde a un immobile nel tuo promemoria.</p>
+        </div>
+      </div>
+      <button type="button" class="btn btn-white btn-sm" id="btn-open-alerts-banner">Vedi Avvisi &amp; Chiama →</button>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="container">
+
+    <!-- ===================================================== -->
+    <!-- VIEW 1: ADMIN PIN LOCK                                -->
+    <!-- ===================================================== -->
+    <section id="view-admin-lock" class="view hidden" aria-label="Accesso Area Admin">
+      <div class="pin-wrapper">
+        <div class="card pin-card">
+          <div class="pin-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="32" height="32"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 0 1 4 0v2h-4V7z"/></svg>
+          </div>
+          <span class="eyebrow">ACCESSO RISERVATO AGENZIA</span>
+          <h1>Area Admin Gabetti</h1>
+          <p class="muted">Inserisci il PIN per accedere al promemoria proprietari, alle cifre riservate e agli avvisi di incarico.</p>
+
+          <div class="pin-dots" id="pin-dots" aria-label="Cifre inserite">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <p class="pin-error hidden" id="pin-error">PIN non corretto. Riprova.</p>
+
+          <div class="pin-keypad" id="pin-keypad">
+            <button type="button" class="pin-key" data-key="1">1</button>
+            <button type="button" class="pin-key" data-key="2">2</button>
+            <button type="button" class="pin-key" data-key="3">3</button>
+            <button type="button" class="pin-key" data-key="4">4</button>
+            <button type="button" class="pin-key" data-key="5">5</button>
+            <button type="button" class="pin-key" data-key="6">6</button>
+            <button type="button" class="pin-key" data-key="7">7</button>
+            <button type="button" class="pin-key" data-key="8">8</button>
+            <button type="button" class="pin-key" data-key="9">9</button>
+            <button type="button" class="pin-key pin-key-action" data-key="clear">C</button>
+            <button type="button" class="pin-key" data-key="0">0</button>
+            <button type="button" class="pin-key pin-key-action" data-key="back">⌫</button>
+          </div>
+
+          <p class="pin-hint hidden" id="pin-default-hint"></p>
+
+          <button type="button" class="btn btn-ghost btn-full" id="btn-go-client-from-lock">
+            Sei un cliente? Inserisci la tua richiesta →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- VIEW 2: AREA CLIENTI (PUBBLICA)                       -->
+    <!-- ===================================================== -->
+    <section id="view-client" class="view hidden" aria-label="Area Clienti — Richiesta Casa">
+      <div class="client-hero">
+        <span class="eyebrow">SERVIZIO RICERCA IMMOBILIARE RISERVATA</span>
+        <h1>Descrivi la casa che desideri.</h1>
+        <p class="hero-sub">
+          Compila la tua richiesta: il nostro sistema verifica subito la disponibilità nel portafoglio riservato
+          e avvisa il consulente <strong id="client-agency-label">Gabetti</strong> per proporti le migliori soluzioni.
+        </p>
+      </div>
+
+      <!-- Client Confirmation Card (Hidden until submit) -->
+      <div class="card card-inverted client-success hidden" id="client-success-box">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <span class="eyebrow eyebrow-wine" id="client-success-tag">RICHIESTA REGISTRATA</span>
+        <h2 id="client-success-title">Richiesta inviata con successo!</h2>
+        <p id="client-success-message"></p>
+        <div class="success-summary" id="client-success-summary"></div>
+        <div class="success-actions">
+          <button type="button" class="btn btn-wine" id="btn-new-client-request">Inserisci un'altra richiesta</button>
+          <button type="button" class="btn btn-outline-wine" id="btn-switch-admin-after-submit">Area Riservata Agenzia</button>
+        </div>
+      </div>
+
+      <!-- Client Intake Form -->
+      <form class="card client-form-card" id="form-client-request" novalidate>
+        <div class="form-section-title">
+          <span class="step-num">01</span>
+          <div>
+            <h2>I tuoi recapiti</h2>
+            <p class="muted">Ti ricontatteremo solo per soluzioni realmente in linea con la tua ricerca.</p>
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="c-name">Nominativo (Nome e Cognome) *</label>
+            <input type="text" id="c-name" name="name" placeholder="Es. Laura Bianchi" required autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="c-phone">Numero di Telefono *</label>
+            <input type="tel" id="c-phone" name="phone" placeholder="Es. 339 456 7890" required autocomplete="tel" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="form-section-title">
+          <span class="step-num">02</span>
+          <div>
+            <h2>Caratteristiche della casa cercata</h2>
+            <p class="muted">Più dettagli inserisci, più precisa sarà la verifica immediata.</p>
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="c-zone">Zona desiderata *</label>
+            <input type="text" id="c-zone" name="zone" list="zones-datalist" placeholder="Es. Centro, San Lorenzo, Collina..." required />
+          </div>
+          <div class="field">
+            <label for="c-budget">Budget / Offerta massima (€) *</label>
+            <input type="number" id="c-budget" name="budget" min="10000" step="5000" placeholder="Es. 200000" required />
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-3">
+          <div class="field">
+            <label for="c-rooms">Numero di Stanze *</label>
+            <select id="c-rooms" name="rooms" required>
+              <option value="">Seleziona...</option>
+              <option value="1">1 stanza (Monolocale)</option>
+              <option value="2">2 stanze (Bilocale)</option>
+              <option value="3">3 stanze (Trilocale)</option>
+              <option value="4">4 stanze (Quadrilocale)</option>
+              <option value="5">5+ stanze</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="c-floors">Numero di Piani *</label>
+            <select id="c-floors" name="floors" required>
+              <option value="indifferente">Indifferente</option>
+              <option value="1">1 piano (su un livello)</option>
+              <option value="2">2 piani (su due livelli)</option>
+              <option value="3">3+ piani</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="c-sqm">Superficie minima (mq)</label>
+            <input type="number" id="c-sqm" name="minSqm" min="20" step="5" placeholder="Es. 90 (opzionale)" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Stato dell'immobile *</label>
+          <div class="segmented" role="radiogroup" aria-label="Stato immobile">
+            <label class="seg-opt">
+              <input type="radio" name="condition" value="ristrutturata" checked />
+              <span>Ristrutturata</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" name="condition" value="da_ristrutturare" />
+              <span>Da ristrutturare</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" name="condition" value="nuova" />
+              <span>Nuova</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" name="condition" value="indifferente" />
+              <span>Indifferente</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Dettagli desiderati (opzionale)</label>
+          <div class="chips-selector" id="c-features">
+            <label class="chip-check"><input type="checkbox" value="Giardino" /><span>Giardino</span></label>
+            <label class="chip-check"><input type="checkbox" value="Terrazzo / Balcone" /><span>Terrazzo / Balcone</span></label>
+            <label class="chip-check"><input type="checkbox" value="Box / Posto Auto" /><span>Box / Posto Auto</span></label>
+            <label class="chip-check"><input type="checkbox" value="Ascensore" /><span>Ascensore</span></label>
+            <label class="chip-check"><input type="checkbox" value="Indipendente" /><span>Indipendente</span></label>
+            <label class="chip-check"><input type="checkbox" value="Cantina" /><span>Cantina</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="c-notes">Note, urgenza o esigenze particolari</label>
+          <textarea id="c-notes" name="notes" rows="3" placeholder="Es. Mutuo già approvato, cerchiamo casa pronta da abitare entro 3 mesi..."></textarea>
+        </div>
+
+        <div class="form-footer">
+          <p class="privacy-note">I tuoi dati restano riservati all'agenzia immobiliare per ricontattarti in caso di disponibilità.</p>
+          <button type="submit" class="btn btn-white btn-lg">
+            Invia Richiesta e Verifica Disponibilità →
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- VIEW 3: AREA ADMIN (GESTIONALE AGENZIA)               -->
+    <!-- ===================================================== -->
+    <section id="view-admin" class="view hidden" aria-label="Area Admin — Gestionale Agenzia">
+
+      <!-- KPI RIBBON -->
+      <div class="kpi-grid">
+        <button type="button" class="kpi-card kpi-highlight" id="kpi-alerts" data-goto-tab="alerts">
+          <span class="kpi-label">Avvisi Incarico</span>
+          <strong class="kpi-value" id="stat-alerts">0</strong>
+          <span class="kpi-sub" id="stat-alerts-sub">Match pronti da chiamare</span>
+        </button>
+        <button type="button" class="kpi-card" data-goto-tab="properties">
+          <span class="kpi-label">Proprietari / Case</span>
+          <strong class="kpi-value" id="stat-properties">0</strong>
+          <span class="kpi-sub">Promemoria attivi in archivio</span>
+        </button>
+        <button type="button" class="kpi-card" data-goto-tab="requests">
+          <span class="kpi-label">Richieste Clienti</span>
+          <strong class="kpi-value" id="stat-requests">0</strong>
+          <span class="kpi-sub">Acquirenti in ricerca</span>
+        </button>
+        <button type="button" class="kpi-card" data-goto-tab="alerts">
+          <span class="kpi-label">Incarichi &amp; Vendite</span>
+          <strong class="kpi-value" id="stat-mandates">0</strong>
+          <span class="kpi-sub">Incarichi presi o conclusi</span>
+        </button>
+      </div>
+
+      <!-- ADMIN TABS NAVIGATION -->
+      <div class="admin-tabs" role="tablist" aria-label="Sezioni gestionale">
+        <button type="button" class="tab-btn active" role="tab" data-tab="matcher" aria-selected="true">
+          Verifica al Volo
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="alerts" aria-selected="false">
+          Avvisi &amp; Match
+          <span class="tab-badge hidden" id="tab-alerts-badge">0</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="properties" aria-selected="false">
+          Proprietari &amp; Case
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="requests" aria-selected="false">
+          Richieste Clienti
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">
+          Impostazioni
+        </button>
+      </div>
+
+      <!-- =================================================== -->
+      <!-- TAB 1: VERIFICA AL VOLO (INSTANT MATCHER)           -->
+      <!-- =================================================== -->
+      <div class="tab-panel active" id="panel-matcher">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">SIMULATORE &amp; VERIFICA ISTANTANEA</span>
+            <h2>È disponibile questa casa?</h2>
+            <p class="muted">Inserisci le caratteristiche che ti chiede un cliente (es. €200.000, 3 stanze, 2 piani, zona) e scopri subito se un proprietario venderebbe a quella cifra.</p>
+          </div>
+          <div class="header-cta-group">
+            <button type="button" class="btn btn-outline" id="btn-matcher-reset">Azzera Filtri</button>
+            <button type="button" class="btn btn-white" id="btn-quick-add-property">+ Nuovo Proprietario</button>
+          </div>
+        </div>
+
+        <div class="card matcher-bar">
+          <div class="form-grid form-grid-5">
+            <div class="field">
+              <label for="m-zone">Zona</label>
+              <input type="text" id="m-zone" list="zones-datalist" placeholder="Es. Centro, Mare..." />
+            </div>
+            <div class="field">
+              <label for="m-budget">Offerta / Budget (€)</label>
+              <input type="number" id="m-budget" min="0" step="5000" placeholder="Es. 200000" />
+            </div>
+            <div class="field">
+              <label for="m-rooms">Stanze</label>
+              <select id="m-rooms">
+                <option value="">Qualsiasi</option>
+                <option value="1">1 stanza</option>
+                <option value="2">2 stanze</option>
+                <option value="3">3 stanze</option>
+                <option value="4">4 stanze</option>
+                <option value="5">5+ stanze</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="m-floors">Piani</label>
+              <select id="m-floors">
+                <option value="indifferente">Qualsiasi</option>
+                <option value="1">1 piano</option>
+                <option value="2">2 piani</option>
+                <option value="3">3+ piani</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="m-condition">Condizioni</label>
+              <select id="m-condition">
+                <option value="indifferente">Indifferente</option>
+                <option value="ristrutturata">Ristrutturata</option>
+                <option value="da_ristrutturare">Da ristrutturare</option>
+                <option value="buono_stato">Buono stato</option>
+                <option value="nuova">Nuova</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Verdict Box -->
+        <div class="verdict-box" id="matcher-verdict"></div>
+
+        <!-- Live Match Results -->
+        <div class="cards-grid" id="matcher-results"></div>
+      </div>
+
+      <!-- =================================================== -->
+      <!-- TAB 2: AVVISI & MATCH (OCCASIONI INCARICO)          -->
+      <!-- =================================================== -->
+      <div class="tab-panel" id="panel-alerts">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">CENTRO AVVISI &amp; MEDIAZIONE</span>
+            <h2>Avvisi per Prendere l'Incarico</h2>
+            <p class="muted">Quando una richiesta o un'offerta raggiunge la cifra del proprietario, l'app ti avvisa qui: chiama il proprietario, prendi l'incarico e chiudi la vendita.</p>
+          </div>
+          <div class="header-cta-group">
+            <button type="button" class="btn btn-outline" id="btn-mark-all-read">Segna tutti come letti</button>
+          </div>
+        </div>
+
+        <div class="filter-pills" id="alerts-filter-pills">
+          <button type="button" class="pill active" data-filter="all">Tutti</button>
+          <button type="button" class="pill" data-filter="nuovo">Nuovi Avvisi</button>
+          <button type="button" class="pill" data-filter="contattato">Proprietario Contattato</button>
+          <button type="button" class="pill" data-filter="incarico">Incarico Preso</button>
+          <button type="button" class="pill" data-filter="venduta">Vendita Conclusa</button>
+        </div>
+
+        <div class="deals-list" id="alerts-list"></div>
+      </div>
+
+      <!-- =================================================== -->
+      <!-- TAB 3: PROPRIETARI & CASE (PROMEMORIA)              -->
+      <!-- =================================================== -->
+      <div class="tab-panel" id="panel-properties">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">ARCHIVIO PROMEMORIA PROPRIETARI</span>
+            <h2>Immobili &amp; Cifre di Vendita</h2>
+            <p class="muted">Segna ogni proprietario incontrato e a quanto venderebbe la casa: l'app se lo ricorda per te e incrocia subito le offerte.</p>
+          </div>
+          <button type="button" class="btn btn-white" id="btn-add-property">+ Aggiungi Proprietario / Casa</button>
+        </div>
+
+        <div class="toolbar">
+          <input type="search" id="search-properties" class="search-input" placeholder="Cerca per proprietario, zona, telefono o note..." />
+          <select id="filter-property-status" class="toolbar-select" aria-label="Filtra per stato incarico">
+            <option value="all">Tutti gli stati</option>
+            <option value="promemoria">Solo Promemoria (Senza incarico)</option>
+            <option value="disponibile_offerta">Vende se arriva l'offerta</option>
+            <option value="incarico">Incarico Preso</option>
+            <option value="venduta">Venduta</option>
+          </select>
+        </div>
+
+        <div class="cards-grid" id="properties-list"></div>
+      </div>
+
+      <!-- =================================================== -->
+      <!-- TAB 4: RICHIESTE CLIENTI                            -->
+      <!-- =================================================== -->
+      <div class="tab-panel" id="panel-requests">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">PORTAFOGLIO ACQUIRENTI</span>
+            <h2>Richieste dei Clienti</h2>
+            <p class="muted">Tutte le richieste inserite dai clienti o raccolte in agenzia, con verifica automatica degli immobili disponibili.</p>
+          </div>
+          <div class="header-cta-group">
+            <button type="button" class="btn btn-outline" id="btn-open-client-form-from-admin">Apri Modulo Clienti</button>
+            <button type="button" class="btn btn-white" id="btn-add-request-admin">+ Nuova Richiesta</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <input type="search" id="search-requests" class="search-input" placeholder="Cerca per nominativo, zona, telefono..." />
+          <select id="filter-request-match" class="toolbar-select" aria-label="Filtra per disponibilità">
+            <option value="all">Tutte le richieste</option>
+            <option value="matched">Solo con immobile disponibile</option>
+            <option value="waiting">In attesa di immobile</option>
+          </select>
+        </div>
+
+        <div class="cards-grid" id="requests-list"></div>
+      </div>
+
+      <!-- =================================================== -->
+      <!-- TAB 5: IMPOSTAZIONI & BACKUP                        -->
+      <!-- =================================================== -->
+      <div class="tab-panel" id="panel-settings">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">CONFIGURAZIONE AGENZIA</span>
+            <h2>Impostazioni &amp; Sicurezza</h2>
+            <p class="muted">Personalizza i dati della tua agenzia, il PIN riservato, la soglia di trattativa ed esegui backup locali.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <form class="card" id="form-settings">
+            <h3>Dati Agenzia &amp; Matching</h3>
+            <div class="field">
+              <label for="s-agency">Nome Agenzia</label>
+              <input type="text" id="s-agency" placeholder="Es. Gabetti Agenzia Centro" />
+            </div>
+            <div class="field">
+              <label for="s-agent">Nome Consulente / Titolare</label>
+              <input type="text" id="s-agent" placeholder="Es. Marco Caffarelli" />
+            </div>
+            <div class="field">
+              <label for="s-tolerance">Margine trattativa sul prezzo (%)</label>
+              <input type="number" id="s-tolerance" min="0" max="30" step="1" />
+              <small class="field-help">Es. 10% segnala come "Trattabile" anche un'offerta fino al 10% sotto il minimo del proprietario.</small>
+            </div>
+            <div class="field">
+              <label for="s-pin">PIN Area Admin (4 cifre)</label>
+              <input type="password" id="s-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 cifre" />
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="s-sound" />
+              <span>Attiva segnale acustico quando arriva un nuovo Match</span>
+            </label>
+            <button type="submit" class="btn btn-white btn-full">Salva Impostazioni</button>
+          </form>
+
+          <div class="card">
+            <h3>Archivio, Backup &amp; Dati Demo</h3>
+            <p class="muted">I dati sono salvati istantaneamente sul dispositivo. Puoi esportare una copia di sicurezza o caricare esempi dimostrativi.</p>
+
+            <div class="stack-actions">
+              <button type="button" class="btn btn-white btn-full" id="btn-export-json">Esporta Backup Completo (.json)</button>
+              <label class="btn btn-outline btn-full file-btn">
+                Importa Backup (.json)
+                <input type="file" id="input-import-json" accept="application/json" hidden />
+              </label>
+              <div class="divider"></div>
+              <button type="button" class="btn btn-outline btn-full" id="btn-load-demo">Carica Dati di Esempio (Demo)</button>
+              <button type="button" class="btn btn-ghost btn-full" id="btn-clear-all">Svuota Tutto e Inizia da Zero</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ===================================================== -->
+  <!-- MODAL: AGGIUNGI / MODIFICA PROPRIETARIO & IMMOBILE    -->
+  <!-- ===================================================== -->
+  <div class="modal-backdrop hidden" id="modal-property" role="dialog" aria-modal="true" aria-labelledby="modal-property-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">PROMEMORIA PROPRIETARIO</span>
+          <h2 id="modal-property-title">Nuovo Proprietario / Immobile</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-property" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="form-property" class="modal-body" novalidate>
+        <input type="hidden" id="p-id" />
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="p-owner">Nome Proprietario/a *</label>
+            <input type="text" id="p-owner" placeholder="Es. Signora Maria Rossi" required />
+          </div>
+          <div class="field">
+            <label for="p-phone">Numero di Telefono *</label>
+            <input type="tel" id="p-phone" placeholder="Es. 338 987 6543" required />
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="p-zone">Zona / Quartiere *</label>
+            <input type="text" id="p-zone" list="zones-datalist" placeholder="Es. Centro Storico" required />
+          </div>
+          <div class="field">
+            <label for="p-status">Stato Incarico *</label>
+            <select id="p-status" required>
+              <option value="disponibile_offerta">Vende se arriva l'offerta (Senza incarico)</option>
+              <option value="promemoria">Solo Promemoria (Contatto raccolto)</option>
+              <option value="incarico">Incarico Preso</option>
+              <option value="venduta">Venduta</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="p-price">A quanto venderebbe (€) *</label>
+            <input type="number" id="p-price" min="10000" step="5000" placeholder="Es. 200000" required />
+          </div>
+          <div class="field">
+            <label for="p-min-price">Minimo accettabile (€) — opzionale</label>
+            <input type="number" id="p-min-price" min="10000" step="5000" placeholder="Es. 190000" />
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-3">
+          <div class="field">
+            <label for="p-rooms">Stanze *</label>
+            <select id="p-rooms" required>
+              <option value="1">1 stanza</option>
+              <option value="2">2 stanze</option>
+              <option value="3" selected>3 stanze</option>
+              <option value="4">4 stanze</option>
+              <option value="5">5+ stanze</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="p-floors">Piani *</label>
+            <select id="p-floors" required>
+              <option value="1">1 piano</option>
+              <option value="2" selected>2 piani</option>
+              <option value="3">3+ piani</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="p-sqm">Superficie (mq)</label>
+            <input type="number" id="p-sqm" min="15" step="5" placeholder="Es. 110" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="p-condition">Condizioni Immobile *</label>
+          <select id="p-condition" required>
+            <option value="ristrutturata">Ristrutturata</option>
+            <option value="buono_stato">Buono stato / Abitabile</option>
+            <option value="da_ristrutturare">Da ristrutturare</option>
+            <option value="nuova">Nuova costruzione</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Caratteristiche Extra</label>
+          <div class="chips-selector" id="p-features">
+            <label class="chip-check"><input type="checkbox" value="Giardino" /><span>Giardino</span></label>
+            <label class="chip-check"><input type="checkbox" value="Terrazzo / Balcone" /><span>Terrazzo / Balcone</span></label>
+            <label class="chip-check"><input type="checkbox" value="Box / Posto Auto" /><span>Box / Posto Auto</span></label>
+            <label class="chip-check"><input type="checkbox" value="Ascensore" /><span>Ascensore</span></label>
+            <label class="chip-check"><input type="checkbox" value="Indipendente" /><span>Indipendente</span></label>
+            <label class="chip-check"><input type="checkbox" value="Cantina" /><span>Cantina</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="p-notes">Note Riservate (promemoria per l'agenzia)</label>
+          <textarea id="p-notes" rows="3" placeholder="Es. Non vuole cartello fuori, vende solo se arriva una proposta seria a 200.000 €. Preferisce essere chiamata il pomeriggio."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-property">Annulla</button>
+          <button type="submit" class="btn btn-white">Salva e Cerca Clienti Compatibili</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MODAL: NUOVA / MODIFICA RICHIESTA CLIENTE (DA ADMIN)  -->
+  <!-- ===================================================== -->
+  <div class="modal-backdrop hidden" id="modal-request" role="dialog" aria-modal="true" aria-labelledby="modal-request-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">RICHIESTA ACQUIRENTE</span>
+          <h2 id="modal-request-title">Nuova Richiesta Cliente</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-request" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="form-request-admin" class="modal-body" novalidate>
+        <input type="hidden" id="r-id" />
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="r-name">Nominativo Cliente *</label>
+            <input type="text" id="r-name" placeholder="Es. Luca Verdi" required />
+          </div>
+          <div class="field">
+            <label for="r-phone">Numero di Telefono *</label>
+            <input type="tel" id="r-phone" placeholder="Es. 347 112 2334" required />
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="field">
+            <label for="r-zone">Zona Richiesta *</label>
+            <input type="text" id="r-zone" list="zones-datalist" placeholder="Es. Centro Storico" required />
+          </div>
+          <div class="field">
+            <label for="r-budget">Budget / Offerta (€) *</label>
+            <input type="number" id="r-budget" min="10000" step="5000" placeholder="Es. 200000" required />
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-3">
+          <div class="field">
+            <label for="r-rooms">Stanze *</label>
+            <select id="r-rooms" required>
+              <option value="1">1 stanza</option>
+              <option value="2">2 stanze</option>
+              <option value="3" selected>3 stanze</option>
+              <option value="4">4 stanze</option>
+              <option value="5">5+ stanze</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="r-floors">Piani *</label>
+            <select id="r-floors" required>
+              <option value="indifferente">Indifferente</option>
+              <option value="1">1 piano</option>
+              <option value="2" selected>2 piani</option>
+              <option value="3">3+ piani</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="r-sqm">Mq minimi</label>
+            <input type="number" id="r-sqm" min="15" step="5" placeholder="Opzionale" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="r-condition">Stato desiderato *</label>
+          <select id="r-condition" required>
+            <option value="ristrutturata">Ristrutturata</option>
+            <option value="da_ristrutturare">Da ristrutturare</option>
+            <option value="nuova">Nuova</option>
+            <option value="indifferente">Indifferente</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Esigenze Extra</label>
+          <div class="chips-selector" id="r-features">
+            <label class="chip-check"><input type="checkbox" value="Giardino" /><span>Giardino</span></label>
+            <label class="chip-check"><input type="checkbox" value="Terrazzo / Balcone" /><span>Terrazzo / Balcone</span></label>
+            <label class="chip-check"><input type="checkbox" value="Box / Posto Auto" /><span>Box / Posto Auto</span></label>
+            <label class="chip-check"><input type="checkbox" value="Ascensore" /><span>Ascensore</span></label>
+            <label class="chip-check"><input type="checkbox" value="Indipendente" /><span>Indipendente</span></label>
+            <label class="chip-check"><input type="checkbox" value="Cantina" /><span>Cantina</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="r-notes">Note Acquirente</label>
+          <textarea id="r-notes" rows="2" placeholder="Es. Pronto a fare proposta subito, mutuo deliberato..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-request">Annulla</button>
+          <button type="submit" class="btn btn-white">Salva e Verifica Disponibilità</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Shared Datalist for Zones -->
+  <datalist id="zones-datalist"></datalist>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
