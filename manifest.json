@@ -1,0 +1,18 @@
+{
+  "name": "Gabetti Match — Promemoria & Gestionale Immobiliare",
+  "short_name": "Gabetti Match",
+  "description": "Gestionale e promemoria intelligente per agenzia immobiliare Gabetti con matching istantaneo tra proprietari e richieste clienti.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#7B0B24",
+  "theme_color": "#7B0B24",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
