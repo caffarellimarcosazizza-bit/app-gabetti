@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Gabetti Match">
+  <rect width="512" height="512" rx="108" fill="#7B0B24"/>
+  <rect x="28" y="28" width="456" height="456" rx="84" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-opacity="0.35"/>
+  <!-- Architectural Roof Accent -->
+  <path d="M136 184 L256 96 L376 184" fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Iconic G Monogram -->
+  <path d="M338 256 C338 210 301 174 256 174 C210 174 174 211 174 256 C174 301 210 338 256 338 C295 338 327 312 335 276 L264 276" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Subtle bottom bar -->
+  <line x1="176" y1="398" x2="336" y2="398" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
+</svg>
