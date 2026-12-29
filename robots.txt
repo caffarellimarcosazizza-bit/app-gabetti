@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://caffarellimarcosazizza-bit.github.io/app-gabetti/sitemap.xml
