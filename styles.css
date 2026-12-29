@@ -60,6 +60,10 @@ body {
   line-height: 1.5;
 }
 
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
 .hidden {
   display: none !important;
 }
@@ -1610,4 +1614,78 @@ button:disabled {
   .cards-grid { grid-template-columns: 1fr; }
   .client-form-card { padding: 1.3rem; }
   .mode-btn { padding: 0.46rem 0.78rem; font-size: 0.8rem; }
+  .field input,
+  .field select,
+  .field textarea,
+  .search-input,
+  .toolbar-select { font-size: 16px; }
+}
+
+/* ==========================================================================
+   SHARE & QR CODE MODAL
+   ========================================================================== */
+
+.modal-share-card {
+  max-width: 520px;
+}
+
+.share-body {
+  text-align: center;
+}
+
+.qr-frame {
+  background: var(--white);
+  color: var(--wine-700);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.15rem 0.95rem;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 auto 0.5rem;
+  box-shadow: var(--shadow-wine);
+}
+
+.qr-frame img {
+  display: block;
+  border-radius: 8px;
+}
+
+.qr-caption {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wine-700);
+}
+
+.share-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.admin-link-box {
+  text-align: left;
+}
+
+@media print {
+  body * { visibility: hidden; }
+  #modal-share, #modal-share .qr-frame, #modal-share .qr-frame * { visibility: visible; }
+  #modal-share {
+    position: fixed;
+    inset: 0;
+    background: #FFFFFF !important;
+    display: grid;
+    place-items: center;
+  }
+  #modal-share .modal-card {
+    background: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  #modal-share .qr-frame {
+    border: 3px solid #7B0B24;
+    transform: scale(1.35);
+  }
 }
