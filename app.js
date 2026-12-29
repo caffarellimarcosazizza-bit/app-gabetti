@@ -49,7 +49,7 @@
   };
 
   let publicZones = [];
-  let currentMode = 'admin'; // 'admin' | 'client'
+  let currentMode = 'client'; // Public citizens land directly on Cerca Casa!
   let currentTab = 'matcher'; // 'matcher' | 'alerts' | 'properties' | 'requests' | 'settings'
   let currentAlertFilter = 'all';
   let pinBuffer = '';
@@ -1241,17 +1241,72 @@
       showToast('Area Admin bloccata');
     });
 
-    // Share direct client link
-    document.getElementById('btn-share-client-link').addEventListener('click', async () => {
+    // Share / City Launch modal (QR Code + WhatsApp + Public Link)
+    function getPublicBaseUrl() {
       const url = new URL(window.location.href);
-      url.searchParams.set('mode', 'client');
-      const link = url.toString();
+      url.search = '';
+      url.hash = '';
+      return url.toString();
+    }
+
+    function openShareModal() {
+      const publicUrl = getPublicBaseUrl();
+      const adminUrl = `${publicUrl}?mode=admin`;
+      const agency = state.settings.agencyName || 'Gabetti';
+
+      document.getElementById('share-public-url').value = publicUrl;
+      document.getElementById('share-admin-url').value = adminUrl;
+      document.getElementById('share-qr-img').src =
+        `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=6&color=7B0B24&bgcolor=FFFFFF&data=${encodeURIComponent(publicUrl)}`;
+
+      const waText = `Cerchi casa? Inserisci gratuitamente zona, budget e caratteristiche sull'app ${agency}: verifichiamo subito se abbiamo una soluzione riservata per te!\n${publicUrl}`;
+      document.getElementById('btn-share-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+
+      const nativeBtn = document.getElementById('btn-native-share');
+      nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
+
+      document.getElementById('share-admin-box').classList.toggle('hidden', !adminUnlocked);
+      openModal('modal-share');
+    }
+
+    document.getElementById('btn-share-client-link').addEventListener('click', openShareModal);
+
+    document.getElementById('btn-copy-public-url').addEventListener('click', async () => {
+      const link = document.getElementById('share-public-url').value;
       try {
         await navigator.clipboard.writeText(link);
-        showToast('Link Area Clienti copiato!', 'Invia questo link su WhatsApp: le richieste arriveranno qui in tempo reale.');
+        showToast('Link pubblico copiato!', 'Pronto da incollare su WhatsApp, Instagram, Facebook o Google.');
       } catch {
-        prompt('Copia questo link da inviare ai clienti:', link);
+        prompt('Copia il link pubblico:', link);
       }
+    });
+
+    document.getElementById('btn-copy-admin-url').addEventListener('click', async () => {
+      const link = document.getElementById('share-admin-url').value;
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast('Link Area Admin copiato!', 'Salvalo nei preferiti del tuo telefono.');
+      } catch {
+        prompt('Copia il link Area Admin:', link);
+      }
+    });
+
+    document.getElementById('btn-native-share').addEventListener('click', async () => {
+      const publicUrl = document.getElementById('share-public-url').value;
+      const agency = state.settings.agencyName || 'Gabetti';
+      try {
+        await navigator.share({
+          title: `${agency} — Dimmi la casa che cerchi`,
+          text: `Cerchi casa? Inserisci zona, budget e caratteristiche sull'app ${agency}: verifichiamo subito la disponibilità riservata!`,
+          url: publicUrl,
+        });
+      } catch {
+        // User cancelled share sheet
+      }
+    });
+
+    document.getElementById('btn-print-qr').addEventListener('click', () => {
+      window.print();
     });
 
     // Urgent alert banner button
@@ -1271,6 +1326,7 @@
       if (e.key === 'Escape') {
         closeModal('modal-property');
         closeModal('modal-request');
+        closeModal('modal-share');
       }
     });
     document.getElementById('btn-go-client-from-lock').addEventListener('click', () => switchMode('client'));
@@ -1761,9 +1817,17 @@
   // ========================================================================
   async function init() {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'client') {
+    const modeParam = params.get('mode');
+    if (modeParam === 'admin') {
+      currentMode = 'admin';
+    } else if (modeParam === 'client') {
+      currentMode = 'client';
+    } else if (adminPin) {
+      currentMode = 'admin';
+    } else {
       currentMode = 'client';
     }
+
     bindEvents();
     renderAll();
     await loadPublicInfo();
@@ -1771,6 +1835,10 @@
     if (adminPin) {
       const ok = await refreshAdminState({ silent: true, notifyNew: false });
       if (ok) startPolling();
+    }
+
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   }
 
